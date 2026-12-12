@@ -67,7 +67,9 @@ fun DavResource.putCompat(
     ifNoneMatch: Boolean = false,
     headers: Map<String, String> = emptyMap(),
 ): OutputStream {
-    val pipe = Pipe(DEFAULT_BUFFER_SIZE.toLong())
+    // A small pipe makes the copying thread and OkHttp's writer hand over control every 8 KiB,
+    // which limits upload throughput on fast links.
+    val pipe = Pipe(PUT_PIPE_BUFFER_SIZE)
     val body = object : RequestBody() {
         override fun contentType(): MediaType? = null
         override fun isOneShot() = true
@@ -117,6 +119,8 @@ fun DavResource.putCompat(
         }
     }
 }
+
+private const val PUT_PIPE_BUFFER_SIZE = 1024L * 1024
 
 enum class PatchSupport {
     NONE,

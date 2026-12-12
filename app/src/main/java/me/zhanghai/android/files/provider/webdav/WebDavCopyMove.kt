@@ -60,6 +60,8 @@ internal object WebDavCopyMove {
             }
             sourceResponse.isSymbolicLink ->
                 throw UnsupportedOperationException("Cannot copy symbolic links")
+            source.authority == target.authority && copyOnServer(source, target) ->
+                copyOptions.progressListener?.invoke(sourceSize)
             else -> {
                 val sourceInputStream = try {
                     Client.get(source)
@@ -116,6 +118,17 @@ internal object WebDavCopyMove {
             }
         }
     }
+
+    // Lets the server copy the file instead of downloading and uploading it again. Falls back to
+    // copying through the client if the server doesn't support or refuses it.
+    private fun copyOnServer(source: WebDavPath, target: WebDavPath): Boolean =
+        try {
+            Client.copy(source, target)
+            true
+        } catch (e: DavException) {
+            e.printStackTrace()
+            false
+        }
 
     @Throws(IOException::class)
     fun move(source: WebDavPath, target: WebDavPath, copyOptions: CopyOptions) {

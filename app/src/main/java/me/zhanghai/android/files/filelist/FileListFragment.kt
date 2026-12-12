@@ -292,6 +292,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         addOnBackPressedCallback(SpeedDialViewOnBackPressedCallback(binding.speedDialView))
         binding.drawerLayout?.let {
             addOnBackPressedCallback(DrawerLayoutOnBackPressedCallback(it))
+            it.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+                override fun onDrawerClosed(drawerView: View) {
+                    runPendingDrawerClosedAction()
+                }
+
+                override fun onDrawerOpened(drawerView: View) {
+                    // The user opened the drawer again before it finished closing, so don't drop
+                    // what they picked.
+                    runPendingDrawerClosedAction()
+                }
+            })
         }
 
         if (!viewModel.hasTrail) {
@@ -1618,6 +1629,48 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     override fun closeNavigationDrawer() {
         binding.drawerLayout?.closeDrawer(GravityCompat.START)
+    }
+
+    private var pendingDrawerClosedAction: (() -> Unit)? = null
+
+    private var closeDrawerOnStop = false
+
+    override fun closeNavigationDrawerThen(action: () -> Unit) {
+        val drawerLayout = binding.drawerLayout
+        if (drawerLayout == null || !drawerLayout.isDrawerVisible(GravityCompat.START)) {
+            pendingDrawerClosedAction = null
+            action()
+            return
+        }
+        pendingDrawerClosedAction = action
+        drawerLayout.closeDrawer(GravityCompat.START)
+    }
+
+    private fun runPendingDrawerClosedAction() {
+        val action = pendingDrawerClosedAction ?: return
+        pendingDrawerClosedAction = null
+        action()
+    }
+
+    override fun closeNavigationDrawerWhenHidden() {
+        if (binding.drawerLayout != null) {
+            closeDrawerOnStop = true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+
+        if (closeDrawerOnStop) {
+            closeDrawerOnStop = false
+            binding.drawerLayout?.closeDrawer(GravityCompat.START, false)
+        }
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+
+        pendingDrawerClosedAction = null
     }
 
     private fun ensureStorageAccess() {

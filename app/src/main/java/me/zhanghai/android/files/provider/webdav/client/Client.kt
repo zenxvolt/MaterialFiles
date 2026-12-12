@@ -126,6 +126,20 @@ object Client {
     }
 
     @Throws(DavException::class)
+    fun copy(source: Path, target: Path) {
+        if (source.authority != target.authority) {
+            throw IOException("Paths aren't on the same authority")
+        }
+        try {
+            DavResource(getClient(source.authority), source.url).copy(target.url, false) {}
+        } catch (e: IOException) {
+            throw e.toDavException()
+        }
+        collectionMemberCache -= target
+        LocalWatchService.onEntryCreated(target as Java8Path)
+    }
+
+    @Throws(DavException::class)
     fun get(path: Path): InputStream =
         try {
             DavResource(getClient(path.authority), path.url).getCompat("*/*", null)

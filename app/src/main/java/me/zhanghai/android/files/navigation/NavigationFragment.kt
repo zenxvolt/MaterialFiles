@@ -90,6 +90,14 @@ class NavigationFragment : Fragment(), NavigationItem.Listener {
         listener.closeNavigationDrawer()
     }
 
+    override fun closeNavigationDrawerThen(action: () -> Unit) {
+        listener.closeNavigationDrawerThen(action)
+    }
+
+    override fun closeNavigationDrawerWhenHidden() {
+        listener.closeNavigationDrawerWhenHidden()
+    }
+
     interface Listener {
         val currentPath: Path
         val isShowingRecentFiles: Boolean
@@ -100,5 +108,7 @@ class NavigationFragment : Fragment(), NavigationItem.Listener {
         fun observeIsShowingRecentFiles(owner: LifecycleOwner, observer: (Boolean) -> Unit)
         fun showRecentFiles()
         fun closeNavigationDrawer()
+        fun closeNavigationDrawerThen(action: () -> Unit)
+        fun closeNavigationDrawerWhenHidden()
     }
 }

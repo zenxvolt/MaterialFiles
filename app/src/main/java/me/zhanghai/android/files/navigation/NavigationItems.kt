@@ -82,12 +82,15 @@ private abstract class PathItem(val path: Path) : NavigationItem() {
         !listener.isShowingRecentFiles && listener.currentPath == path
 
     override fun onClick(listener: Listener) {
-        if (this is NavigationRoot) {
-            listener.navigateToRoot(path)
-        } else {
-            listener.navigateTo(path)
+        // Loading and showing the new directory while the drawer is still animating makes the
+        // animation stutter, so wait for the drawer to close first.
+        listener.closeNavigationDrawerThen {
+            if (this is NavigationRoot) {
+                listener.navigateToRoot(path)
+            } else {
+                listener.navigateTo(path)
+            }
         }
-        listener.closeNavigationDrawer()
     }
 }
 
@@ -136,7 +139,7 @@ private class IntentStorageItem(
 
     override fun onClick(listener: Listener) {
         listener.launchIntent(storage.createIntent()!!)
-        listener.closeNavigationDrawer()
+        listener.closeNavigationDrawerWhenHidden()
     }
 
     override fun onLongClick(listener: Listener): Boolean {
@@ -215,8 +218,7 @@ private class RecentFilesItem : NavigationItem() {
     override fun isChecked(listener: Listener): Boolean = listener.isShowingRecentFiles
 
     override fun onClick(listener: Listener) {
-        listener.showRecentFiles()
-        listener.closeNavigationDrawer()
+        listener.closeNavigationDrawerThen { listener.showRecentFiles() }
     }
 }
 
@@ -387,6 +389,6 @@ private class IntentMenuItem(
 
     override fun onClick(listener: Listener) {
         listener.launchIntent(intent)
-        listener.closeNavigationDrawer()
+        listener.closeNavigationDrawerWhenHidden()
     }
 }

@@ -29,8 +29,47 @@ class CharsetPreference : ListPreference {
     ) : super(context, attrs, defStyleAttr, defStyleRes)
 
     init {
-        val charsets = Charset.availableCharsets()
-        entries = charsets.values.map { it.displayName() }.toTypedArray<CharSequence>()
-        entryValues = charsets.keys.toTypedArray<CharSequence>()
+        // Listing all charsets is slow and made opening settings lag, so only the selected one is
+        // looked up for the summary, and the full list is loaded when the dialog needs it.
+        summaryProvider = SummaryProvider<CharsetPreference> { preference ->
+            val value = preference.value ?: return@SummaryProvider null
+            try {
+                Charset.forName(value).displayName()
+            } catch (e: IllegalArgumentException) {
+                value
+            }
+        }
+    }
+
+    override fun getEntries(): Array<CharSequence> {
+        ensureEntries()
+        return super.getEntries()
+    }
+
+    override fun getEntryValues(): Array<CharSequence> {
+        ensureEntries()
+        return super.getEntryValues()
+    }
+
+    override fun findIndexOfValue(value: String?): Int {
+        ensureEntries()
+        return super.findIndexOfValue(value)
+    }
+
+    private fun ensureEntries() {
+        if (super.getEntryValues() != null) {
+            return
+        }
+        val (charsetNames, charsetDisplayNames) = charsets
+        entries = charsetDisplayNames
+        entryValues = charsetNames
+    }
+
+    companion object {
+        private val charsets: Pair<Array<CharSequence>, Array<CharSequence>> by lazy {
+            val charsets = Charset.availableCharsets()
+            charsets.keys.toTypedArray<CharSequence>() to
+                charsets.values.map { it.displayName() }.toTypedArray<CharSequence>()
+        }
     }
 }
