@@ -9,7 +9,6 @@ import android.provider.MediaStore
 import java8.nio.file.Path
 import me.zhanghai.android.files.app.contentResolver
 import me.zhanghai.android.files.file.FileItem
-import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Failure
@@ -54,6 +53,10 @@ class RecentFileListLiveData(
 
     private var hasBeenActive = false
 
+    // Incremented for each load on the main thread, so that a load that was replaced by a newer one
+    // doesn't publish its result, because cancelling doesn't stop a load that's already running.
+    private var loadGeneration = 0
+
     // The change key of the last successful load, for skipping automatic reloads when nothing
     // changed.
     @Volatile
@@ -76,6 +79,7 @@ class RecentFileListLiveData(
         // Don't skip when replacing a load in progress, which may have never finished otherwise.
         val canSkip = isSilent && value !is Loading
         future?.cancel(true)
+        val generation = ++loadGeneration
         if (!isSilent || value == null) {
             // Like SearchFileListLiveData, a search always has a (possibly empty) list, which the
             // file list relies on, e.g. for its subtitle.
@@ -89,20 +93,25 @@ class RecentFileListLiveData(
                 RecentFilesLoader.getChangeKey(showHiddenFiles) == lastChangeKey) {
                 return@submit
             }
-            val value = try {
-                val result = RecentFilesLoader.load(showHiddenFiles)
-                this.lastChangeKey = result.changeKey
-                var recentFiles = result.recentFiles
-                if (query != null) {
-                    recentFiles = recentFiles.filter { it.file.name.contains(query, true) }
-                }
-                recentFileTimes = recentFiles.associate { it.file.path to it.recentTime }
-                Success(recentFiles.map { it.file })
+            val result = try {
+                RecentFilesLoader.load(showHiddenFiles, query)
             } catch (e: Exception) {
-                this.lastChangeKey = null
-                Failure(valueCompat.value, e)
+                e
             }
-            postValue(value)
+            handler.post {
+                if (generation != loadGeneration) {
+                    return@post
+                }
+                value = if (result is RecentFilesResult) {
+                    lastChangeKey = result.changeKey
+                    val recentFiles = result.recentFiles
+                    recentFileTimes = recentFiles.associate { it.file.path to it.recentTime }
+                    Success(recentFiles.map { it.file })
+                } else {
+                    lastChangeKey = null
+                    Failure(valueCompat.value, result as Exception)
+                }
+            }
         }
     }
 
@@ -123,6 +132,8 @@ class RecentFileListLiveData(
     }
 
     override fun close() {
+        // Drop the result of any load in progress.
+        ++loadGeneration
         handler.removeCallbacks(reloadRunnable)
         contentResolver.unregisterContentObserver(mediaStoreObserver)
         future?.cancel(true)

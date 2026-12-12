@@ -8,6 +8,7 @@ import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.contentResolver
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.loadFileItem
+import me.zhanghai.android.files.filelist.name
 import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -88,8 +89,12 @@ object RecentFilesLoader {
         }
     }
 
+    /**
+     * @param query A search query for file names, or `null` to load all recent files. Searching
+     * is done in MediaStore, so that it finds matching files beyond the most recent ones.
+     */
     @WorkerThread
-    fun load(showHiddenFiles: Boolean): RecentFilesResult {
+    fun load(showHiddenFiles: Boolean, query: String? = null): RecentFilesResult {
         // Get the key before loading, so that changes during loading cause a reload.
         val changeKey = getChangeKey(showHiddenFiles)
         // Times in the future (with a day of tolerance for time zone issues) are ignored, so that
@@ -104,7 +109,7 @@ object RecentFilesLoader {
         for (sortColumn in listOf(
             MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.DATE_MODIFIED
         )) {
-            queryCandidates(sortColumn, showHiddenFiles, maxTimeSeconds, candidates)
+            queryCandidates(sortColumn, showHiddenFiles, query, maxTimeSeconds, candidates)
         }
         val recentFiles = mutableListOf<RecentFile>()
         for ((path, recentTimeSeconds) in candidates.entries.sortedByDescending { it.value }) {
@@ -123,6 +128,11 @@ object RecentFilesLoader {
             if (attributes.isDirectory || attributes.size() == 0L) {
                 continue
             }
+            // MediaStore matches case-insensitively only for ASCII, and may have a stale or missing
+            // name, so match the actual name the same way as searching in a directory.
+            if (query != null && !file.name.contains(query, true)) {
+                continue
+            }
             recentFiles += RecentFile(file, TimeUnit.SECONDS.toMillis(recentTimeSeconds))
         }
         return RecentFilesResult(recentFiles, changeKey)
@@ -131,6 +141,7 @@ object RecentFilesLoader {
     private fun queryCandidates(
         sortColumn: String,
         showHiddenFiles: Boolean,
+        query: String?,
         maxTimeSeconds: Long,
         candidates: MutableMap<String, Long>
     ) {
@@ -142,11 +153,19 @@ object RecentFilesLoader {
         // Exclude directories, and files with a time in the future. Columns may be null for files
         // that MediaStore hasn't fully scanned, so we shouldn't exclude them for that, and we check
         // the actual file later instead.
-        val selection = "($COLUMN_FORMAT IS NULL OR $COLUMN_FORMAT != ?)" +
+        var selection = "($COLUMN_FORMAT IS NULL OR $COLUMN_FORMAT != ?)" +
             " AND ($sortColumn IS NULL OR $sortColumn <= ?)"
-        val selectionArgs = arrayOf(FORMAT_ASSOCIATION.toString(), maxTimeSeconds.toString())
+        val selectionArgs = mutableListOf(FORMAT_ASSOCIATION.toString(), maxTimeSeconds.toString())
+        if (query != null) {
+            // Rows without a name yet are kept, and checked against the actual file name later.
+            selection += " AND (${MediaStore.Files.FileColumns.DISPLAY_NAME} IS NULL OR" +
+                " ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\')"
+            selectionArgs += "%" + escapeLikePattern(query) + "%"
+        }
         val sortOrder = "$sortColumn DESC"
-        val cursor = contentResolver.query(uri, projection, selection, selectionArgs, sortOrder)
+        val cursor = contentResolver.query(
+            uri, projection, selection, selectionArgs.toTypedArray(), sortOrder
+        )
             ?: return
         cursor.use {
             val dataColumn = it.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
@@ -177,4 +196,7 @@ object RecentFilesLoader {
             }
         }
     }
+
+    private fun escapeLikePattern(pattern: String): String =
+        pattern.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 }
