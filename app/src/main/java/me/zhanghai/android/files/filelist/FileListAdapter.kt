@@ -156,8 +156,16 @@ class FileListAdapter(
     fun replaceListAndIsSearching(list: List<FileItem>, isSearching: Boolean) {
         val clear = this.isSearching != isSearching
         this.isSearching = isSearching
+        var t = System.nanoTime()
         val sortedList = if (!isSearching) list.sortedWith(sortOptions.createComparator()) else list
+        val sortMillis = (System.nanoTime() - t) / 1_000_000
+        t = System.nanoTime()
         super.replace(sortedList, clear)
+        android.util.Log.i(
+            me.zhanghai.android.files.file.PerfTrace.TAG,
+            "adapter ${list.size} items: sort $sortMillis ms, replace " +
+                "${(System.nanoTime() - t) / 1_000_000} ms"
+        )
         rebuildFilePositionMap()
     }
 

@@ -587,6 +587,19 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun onFileListChanged(stateful: Stateful<List<FileItem>>) {
+        val perfStart = System.nanoTime()
+        try {
+            onFileListChangedImpl(stateful)
+        } finally {
+            android.util.Log.i(
+                me.zhanghai.android.files.file.PerfTrace.TAG,
+                "ui ${stateful.javaClass.simpleName} ${stateful.value?.size} items: " +
+                    "${(System.nanoTime() - perfStart) / 1_000_000} ms on main thread"
+            )
+        }
+    }
+
+    private fun onFileListChangedImpl(stateful: Stateful<List<FileItem>>) {
         val files = stateful.value
         val isSearching = viewModel.searchState.isSearching
         when {

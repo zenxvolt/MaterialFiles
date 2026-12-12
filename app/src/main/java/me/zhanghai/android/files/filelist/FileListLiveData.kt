@@ -38,6 +38,8 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
         future?.cancel(true)
         value = Loading(value?.value)
         future = (AsyncTask.THREAD_POOL_EXECUTOR as ExecutorService).submit<Unit> {
+            val perfStart = System.nanoTime()
+            me.zhanghai.android.files.file.PerfTrace.reset()
             val value = try {
                 path.newDirectoryStream().use { directoryStream ->
                     val fileList = mutableListOf<FileItem>()
@@ -56,6 +58,16 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                 }
             } catch (e: Exception) {
                 Failure(valueCompat.value, e)
+            }
+            run {
+                val p = me.zhanghai.android.files.file.PerfTrace
+                android.util.Log.i(
+                    p.TAG, "load ${path}: ${value.value?.size} items in " +
+                        "${p.ms(System.nanoTime() - perfStart)} ms (collation " +
+                        "${p.ms(p.collationNanos.get())}, attributes ${p.ms(p.attributesNanos.get())}, " +
+                        "mime ${p.ms(p.mimeTypeNanos.get())}, symlinks ${p.ms(p.symlinkNanos.get())}) " +
+                        "on ${Thread.currentThread().name}"
+                )
             }
             postValue(value)
         }
