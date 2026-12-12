@@ -46,13 +46,20 @@ data class FileItem(
 @WorkerThread
 @Throws(IOException::class)
 fun Path.loadFileItem(): FileItem {
+    var t = System.nanoTime()
     val nameCollationKey = Collator.getInstance().getCollationKeyForFileName(name)
+    PerfTrace.collationNanos.addAndGet(System.nanoTime() - t)
+    t = System.nanoTime()
     val attributes = readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
     val isHidden = isHidden
+    PerfTrace.attributesNanos.addAndGet(System.nanoTime() - t)
     if (!attributes.isSymbolicLink) {
+        t = System.nanoTime()
         val mimeType = AndroidFileTypeDetector.getMimeType(this, attributes).asMimeType()
+        PerfTrace.mimeTypeNanos.addAndGet(System.nanoTime() - t)
         return FileItem(this, nameCollationKey, attributes, null, null, isHidden, mimeType)
     }
+    t = System.nanoTime()
     val symbolicLinkTarget = readSymbolicLinkByteString().toString()
     val symbolicLinkTargetAttributes = try {
         readAttributes(BasicFileAttributes::class.java)
@@ -63,6 +70,7 @@ fun Path.loadFileItem(): FileItem {
     val mimeType = AndroidFileTypeDetector.getMimeType(
         this, symbolicLinkTargetAttributes ?: attributes
     ).asMimeType()
+    PerfTrace.symlinkNanos.addAndGet(System.nanoTime() - t)
     return FileItem(
         this, nameCollationKey, attributes, symbolicLinkTarget, symbolicLinkTargetAttributes,
         isHidden, mimeType
