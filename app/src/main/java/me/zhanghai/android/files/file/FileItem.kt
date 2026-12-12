@@ -51,7 +51,9 @@ fun Path.loadFileItem(collator: Collator = Collator.getInstance()): FileItem {
     PerfTrace.collationNanos.addAndGet(System.nanoTime() - t)
     t = System.nanoTime()
     val attributes = readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    val tHidden = System.nanoTime()
     val isHidden = isHidden
+    PerfTrace.isHiddenNanos.addAndGet(System.nanoTime() - tHidden)
     PerfTrace.attributesNanos.addAndGet(System.nanoTime() - t)
     if (!attributes.isSymbolicLink) {
         t = System.nanoTime()

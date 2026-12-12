@@ -27,6 +27,7 @@ internal class LocalLinuxFileAttributeView(
 
     @Throws(IOException::class)
     override fun readAttributes(): LinuxFileAttributes {
+        var t = System.nanoTime()
         val stat = try {
             if (noFollowLinks) {
                 Syscall.lstat(path)
@@ -36,6 +37,8 @@ internal class LocalLinuxFileAttributeView(
         } catch (e: SyscallException) {
             throw e.toFileSystemException(path.toString())
         }
+        me.zhanghai.android.files.file.PerfTrace.statNanos.addAndGet(System.nanoTime() - t)
+        t = System.nanoTime()
         val owner = try {
             LinuxUserPrincipalLookupService.getUserById(stat.st_uid)
         } catch (e: SyscallException) {
@@ -50,6 +53,8 @@ internal class LocalLinuxFileAttributeView(
             e.toFileSystemException(path.toString()).printStackTrace()
             PosixGroup(stat.st_gid, null)
         }
+        me.zhanghai.android.files.file.PerfTrace.ownerNanos.addAndGet(System.nanoTime() - t)
+        t = System.nanoTime()
         val seLinuxContext = try {
             if (noFollowLinks) {
                 Syscall.lgetfilecon(path)
@@ -61,6 +66,7 @@ internal class LocalLinuxFileAttributeView(
             e.toFileSystemException(path.toString()).printStackTrace()
             if (e.errno == OsConstants.ENODATA) ByteString.EMPTY else null
         }
+        me.zhanghai.android.files.file.PerfTrace.seLinuxNanos.addAndGet(System.nanoTime() - t)
         return LinuxFileAttributes.from(stat, owner, group, seLinuxContext)
     }
 

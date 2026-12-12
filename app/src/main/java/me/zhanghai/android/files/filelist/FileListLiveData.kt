@@ -63,7 +63,16 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                     val fileList = mutableListOf<FileItem>()
                     // Getting a collator clones the default one, so do it once per load.
                     val collator = Collator.getInstance()
-                    for (path in directoryStream) {
+                    val iterator = directoryStream.iterator()
+                    while (true) {
+                        val tIter = System.nanoTime()
+                        if (!iterator.hasNext()) {
+                            break
+                        }
+                        val path = iterator.next()
+                        me.zhanghai.android.files.file.PerfTrace.iterationNanos.addAndGet(
+                            System.nanoTime() - tIter
+                        )
                         // Stop a load that was replaced instead of reading the rest for nothing.
                         if (Thread.interrupted()) {
                             throw InterruptedIOException()
@@ -90,7 +99,7 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                         "${p.ms(System.nanoTime() - perfStart)} ms (collation " +
                         "${p.ms(p.collationNanos.get())}, attributes ${p.ms(p.attributesNanos.get())}, " +
                         "mime ${p.ms(p.mimeTypeNanos.get())}, symlinks ${p.ms(p.symlinkNanos.get())}) " +
-                        "on ${Thread.currentThread().name}"
+                        "on ${Thread.currentThread().name}; ${p.detail()}"
                 )
             }
             // Only publish the result of the latest load, so that a load that was cancelled (and
