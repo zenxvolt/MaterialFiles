@@ -28,12 +28,7 @@ fun <T, R> callRootable(
     return when (rootStrategy) {
         RootStrategy.NEVER -> localObject.block()
         RootStrategy.AUTOMATIC ->
-            if (run {
-                    val t = System.nanoTime()
-                    path.isRootRequired(isAttributeAccess).also {
-                        me.zhanghai.android.files.file.PerfTrace.rootCheckNanos.addAndGet(System.nanoTime() - t)
-                    }
-                }) {
+            if (path.isRootRequired(isAttributeAccess)) {
                 rootObject.block()
             } else {
                 localObject.block()
