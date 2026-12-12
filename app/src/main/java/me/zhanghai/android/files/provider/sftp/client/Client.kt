@@ -9,6 +9,8 @@ import java8.nio.channels.SeekableByteChannel
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
 import me.zhanghai.android.files.util.closeSafe
+import net.schmizz.sshj.Config
+import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
@@ -237,7 +239,7 @@ object Client {
             }
             val authentication = authenticator.getAuthentication(authority)
                 ?: throw ClientException("No authentication found for $authority")
-            val sshClient = SSHClient().apply {
+            val sshClient = SSHClient(createConfig()).apply {
                 addHostKeyVerifier(PromiscuousVerifier())
                 // sshj's default 2 MiB receive window limits how much data the server can send
                 // before waiting for a window adjustment, which caps pipelined SFTP reads to about
@@ -264,6 +266,16 @@ object Client {
             return client
         }
     }
+
+    private fun createConfig(): Config =
+        DefaultConfig().apply {
+            // Prefer AES-GCM from the platform's crypto provider, which uses the CPU's AES
+            // instructions, over sshj's default ChaCha20-Poly1305 from BouncyCastle, which is pure
+            // Java and caps transfers on fast connections.
+            val platformCipherNames = PlatformGcmCiphers.factories.map { it.name }.toSet()
+            cipherFactories = PlatformGcmCiphers.factories +
+                cipherFactories.filter { it.name !in platformCipherNames }
+        }
 
     interface Path {
         val authority: Authority
