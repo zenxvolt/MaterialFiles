@@ -6,6 +6,8 @@
 package me.zhanghai.android.files.filelist
 
 import android.os.AsyncTask
+import android.os.Handler
+import android.os.Looper
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.Path
 import me.zhanghai.android.files.file.FileItem
@@ -29,6 +31,13 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
     @Volatile
     private var isChangedWhileInactive = false
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // The following are only accessed on the main thread.
+    private var loadGeneration = 0
+    private var isLoading = false
+    private var isReloadPending = false
+
     init {
         loadValue()
         observer = PathObserver(path) { onChangeObserved() }
@@ -36,6 +45,13 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
 
     fun loadValue() {
         future?.cancel(true)
+        isReloadPending = false
+        startLoad()
+    }
+
+    private fun startLoad() {
+        val generation = ++loadGeneration
+        isLoading = true
         value = Loading(value?.value)
         future = (AsyncTask.THREAD_POOL_EXECUTOR as ExecutorService).submit<Unit> {
             val value = try {
@@ -57,13 +73,33 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
             } catch (e: Exception) {
                 Failure(valueCompat.value, e)
             }
-            postValue(value)
+            // Only publish the result of the latest load, so that a load that was cancelled (and
+            // thus failed with an interruption) never shows up as an error.
+            mainHandler.post { onLoadFinished(generation, value) }
+        }
+    }
+
+    private fun onLoadFinished(generation: Int, value: Stateful<List<FileItem>>) {
+        if (generation != loadGeneration) {
+            return
+        }
+        isLoading = false
+        this.value = value
+        if (isReloadPending) {
+            isReloadPending = false
+            startLoad()
         }
     }
 
     private fun onChangeObserved() {
         if (hasActiveObservers()) {
-            loadValue()
+            if (isLoading) {
+                // Don't interrupt a load in progress for every change (e.g. during a transfer into
+                // this directory on a slow file system), but load again once it has finished.
+                isReloadPending = true
+            } else {
+                loadValue()
+            }
         } else {
             isChangedWhileInactive = true
         }
@@ -79,5 +115,8 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
     override fun close() {
         observer.close()
         future?.cancel(true)
+        ++loadGeneration
+        isLoading = false
+        isReloadPending = false
     }
 }
