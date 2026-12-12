@@ -85,13 +85,37 @@ class LocalLinuxFileSystemProvider(provider: LinuxFileSystemProvider) : FileSyst
         val flags = openOptions.toLinuxFlags()
         val mode = (PosixFileMode.fromAttributes(attributes) ?: PosixFileMode.CREATE_FILE_DEFAULT)
             .toInt()
+        val newFileOwner = if (flags.hasBits(OsConstants.O_CREAT)) {
+            LinuxCreatedFileOwner.getOwnerForNewItem(fileBytes)
+        } else {
+            null
+        }
+        var isCreated = false
         val fd = try {
-            Syscall.open(fileBytes, flags, mode)
+            if (newFileOwner != null && !flags.hasBits(OsConstants.O_EXCL)) {
+                // Find out whether we are creating the file, so that we never change the owner of
+                // an existing file.
+                try {
+                    Syscall.open(fileBytes, flags or OsConstants.O_EXCL, mode)
+                        .also { isCreated = true }
+                } catch (e: SyscallException) {
+                    if (e.errno != OsConstants.EEXIST) {
+                        throw e
+                    }
+                    Syscall.open(fileBytes, flags, mode)
+                }
+            } else {
+                Syscall.open(fileBytes, flags, mode)
+                    .also { isCreated = flags.hasBits(OsConstants.O_EXCL) }
+            }
         } catch (e: SyscallException) {
             if (flags.hasBits(OsConstants.O_CREAT)) {
                 e.maybeThrowInvalidFileNameException(fileBytes.toString())
             }
             throw e.toFileSystemException(fileBytes.toString())
+        }
+        if (newFileOwner != null && isCreated) {
+            LinuxCreatedFileOwner.applyToFileDescriptor(fd, newFileOwner, null, fileBytes)
         }
         val fileChannel = FileChannel::class.open(fd, flags)
         if (openOptions.deleteOnClose) {
@@ -134,11 +158,15 @@ class LocalLinuxFileSystemProvider(provider: LinuxFileSystemProvider) : FileSyst
         val directoryBytes = directory.toByteString()
         val mode = (PosixFileMode.fromAttributes(attributes)
             ?: PosixFileMode.CREATE_DIRECTORY_DEFAULT).toInt()
+        val newDirectoryOwner = LinuxCreatedFileOwner.getOwnerForNewItem(directoryBytes)
         try {
             Syscall.mkdir(directoryBytes, mode)
         } catch (e: SyscallException) {
             e.maybeThrowInvalidFileNameException(directoryBytes.toString())
             throw e.toFileSystemException(directoryBytes.toString())
+        }
+        if (newDirectoryOwner != null) {
+            LinuxCreatedFileOwner.applyToPath(directoryBytes, newDirectoryOwner, null)
         }
         MediaScanner.scan(directory.toFile())
     }

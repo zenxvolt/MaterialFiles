@@ -34,6 +34,15 @@ internal object LinuxCopyMove {
         } catch (e: SyscallException) {
             throw e.toFileSystemException(source.toString())
         }
+        val isSourceInAndroidStorage = LinuxCreatedFileOwner.isAndroidStoragePath(source)
+        // Keep the original owner when attributes are to be copied, unless it's meaningless here,
+        // i.e. root or the fake owner of Android shared storage.
+        val newItemOwner = if (!copyOptions.copyAttributes || isSourceInAndroidStorage
+            || sourceStat.st_uid == 0) {
+            LinuxCreatedFileOwner.getOwnerForNewItem(target)
+        } else {
+            null
+        }
         val targetStat = try {
             Syscall.lstat(target)
         } catch (e: SyscallException) {
@@ -182,19 +191,28 @@ internal object LinuxCopyMove {
         // on.
         // Ownership should be copied before permissions so that special permission bits like
         // setuid work properly.
-        try {
-            if (copyOptions.copyAttributes) {
-                Syscall.lchown(target, sourceStat.st_uid, sourceStat.st_gid)
+        val isNewItemOwnerApplied = newItemOwner != null && LinuxCreatedFileOwner.applyToPath(
+            target, newItemOwner, if (isSourceInAndroidStorage) {
+                LinuxCreatedFileOwner.getNormalizedMode(sourceStat.st_mode)
+            } else {
+                sourceStat.st_mode
             }
-        } catch (e: SyscallException) {
-            e.printStackTrace()
-        }
-        try {
-            if (!OsConstants.S_ISLNK(sourceStat.st_mode)) {
-                Syscall.chmod(target, sourceStat.st_mode)
+        )
+        if (!isNewItemOwnerApplied) {
+            try {
+                if (copyOptions.copyAttributes) {
+                    Syscall.lchown(target, sourceStat.st_uid, sourceStat.st_gid)
+                }
+            } catch (e: SyscallException) {
+                e.printStackTrace()
             }
-        } catch (e: SyscallException) {
-            e.printStackTrace()
+            try {
+                if (!OsConstants.S_ISLNK(sourceStat.st_mode)) {
+                    Syscall.chmod(target, sourceStat.st_mode)
+                }
+            } catch (e: SyscallException) {
+                e.printStackTrace()
+            }
         }
         // TODO: Change modified time last?
         try {
