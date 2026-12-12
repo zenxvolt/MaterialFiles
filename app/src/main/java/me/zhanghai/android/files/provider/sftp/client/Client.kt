@@ -237,7 +237,13 @@ object Client {
             }
             val authentication = authenticator.getAuthentication(authority)
                 ?: throw ClientException("No authentication found for $authority")
-            val sshClient = SSHClient().apply { addHostKeyVerifier(PromiscuousVerifier()) }
+            val sshClient = SSHClient().apply {
+                addHostKeyVerifier(PromiscuousVerifier())
+                // sshj's default 2 MiB receive window limits how much data the server can send
+                // before waiting for a window adjustment, which caps pipelined SFTP reads to about
+                // (window / 2) / round-trip time.
+                connection.windowSize = WINDOW_SIZE
+            }
             try {
                 sshClient.connect(authority.host, authority.port)
             } catch (e: IOException) {
@@ -264,4 +270,6 @@ object Client {
         val remotePath: String
         fun resolve(other: String): Path
     }
+
+    private const val WINDOW_SIZE = 8L * 1024 * 1024
 }
