@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Parcel
 import android.os.Parcelable
 import android.os.Process
+import android.os.storage.StorageVolume
 import java.io.File
 import java.io.IOException
 import java8.nio.file.LinkOption
@@ -84,42 +85,38 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
         return watcher.register(this, events, *modifiers)
     }
 
+    // This is checked for every file access in automatic root mode, e.g. twice for every file when
+    // listing a directory, so it works on strings and caches the storage volume directories
+    // instead of creating File objects and calling StorageVolume.getPath() by reflection each time.
     override fun isRootRequired(isAttributeAccess: Boolean): Boolean {
-        val file = toFile()
-        return StorageVolumeListLiveData.valueCompat.none {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !it.isPrimaryCompat) {
-                return@none false
-            }
-            val storageVolumeDirectory = it.pathFileCompat
-            if (!file.startsWith(storageVolumeDirectory)) {
-                return@none false
-            }
-            return@none file.isAccessibleInStorageVolume(storageVolumeDirectory, isAttributeAccess)
+        val path = toString()
+        return storageVolumeDirectories.none {
+            path.isInDirectory(it) && path.isAccessibleInStorageVolume(it, isAttributeAccess)
         }
     }
 
-    private fun File.isAccessibleInStorageVolume(
-        storageVolumeDirectory: File,
+    private fun String.isAccessibleInStorageVolume(
+        storageVolumeDirectory: String,
         isAttributeAccess: Boolean
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val parentDirectory = parentFile
-            val androidDataDirectory = storageVolumeDirectory.resolve(FILE_ANDROID_DATA)
+            val parentDirectory = parentDirectory
+            val androidDataDirectory = storageVolumeDirectory.resolve(ANDROID_DATA)
             val isInAndroidDataDirectory = if (isAttributeAccess && parentDirectory != null) {
-                parentDirectory.startsWith(androidDataDirectory)
+                parentDirectory.isInDirectory(androidDataDirectory)
             } else {
-                startsWith(androidDataDirectory)
+                isInDirectory(androidDataDirectory)
             }
             val appPackageName = application.packageName
             if (isInAndroidDataDirectory) {
                 val appDataDirectory = androidDataDirectory.resolve(appPackageName)
-                return startsWith(appDataDirectory)
+                return isInDirectory(appDataDirectory)
             }
-            val androidObbDirectory = storageVolumeDirectory.resolve(FILE_ANDROID_OBB)
+            val androidObbDirectory = storageVolumeDirectory.resolve(ANDROID_OBB)
             val isInAndroidObbDirectory = if (isAttributeAccess && parentDirectory != null) {
-                parentDirectory.startsWith(androidObbDirectory)
+                parentDirectory.isInDirectory(androidObbDirectory)
             } else {
-                startsWith(androidObbDirectory)
+                isInDirectory(androidObbDirectory)
             }
             if (isInAndroidObbDirectory) {
                 // Note that StorageManagerService won't automatically kill and restart our process
@@ -132,7 +129,7 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
                     return true
                 }
                 val appObbDirectory = androidObbDirectory.resolve(appPackageName)
-                return startsWith(appObbDirectory)
+                return isInDirectory(appObbDirectory)
             }
         }
         return true
@@ -156,8 +153,49 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
             override fun newArray(size: Int): Array<LinuxPath?> = arrayOfNulls(size)
         }
 
-        private val FILE_ANDROID_DATA = File("Android/data")
-        private val FILE_ANDROID_OBB = File("Android/obb")
+        private const val ANDROID_DATA = "Android/data"
+        private const val ANDROID_OBB = "Android/obb"
+
+        @Volatile
+        private var storageVolumeDirectoriesCache: Pair<List<StorageVolume>, List<String>>? = null
+
+        private val storageVolumeDirectories: List<String>
+            get() {
+                val storageVolumes = StorageVolumeListLiveData.valueCompat
+                storageVolumeDirectoriesCache?.let { (cachedStorageVolumes, directories) ->
+                    if (cachedStorageVolumes === storageVolumes) {
+                        return directories
+                    }
+                }
+                return storageVolumes
+                    .filter {
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || it.isPrimaryCompat
+                    }
+                    .map { it.pathFileCompat.path }
+                    .also { storageVolumeDirectoriesCache = storageVolumes to it }
+            }
+
+        /** Same as [File.startsWith] for absolute normalized paths. */
+        private fun String.isInDirectory(directory: String): Boolean {
+            if (directory == "/") {
+                return startsWith("/")
+            }
+            return startsWith(directory) &&
+                (length == directory.length || this[directory.length] == '/')
+        }
+
+        private val String.parentDirectory: String?
+            get() {
+                val index = lastIndexOf('/')
+                return when {
+                    index > 0 -> substring(0, index)
+                    index == 0 && length > 1 -> "/"
+                    else -> null
+                }
+            }
+
+        private fun String.resolve(child: String): String =
+            if (endsWith('/')) this + child else "$this/$child"
 
         // IPC for checking the app op is expensive, and we'll be killed by StorageManagerService
         // when losing the app op, so let's just cache the result if it was ever allowed.
