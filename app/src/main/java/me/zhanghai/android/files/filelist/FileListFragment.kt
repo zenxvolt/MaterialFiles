@@ -394,6 +394,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         viewModel.fileListLiveData.observe(viewLifecycleOwner) {
             if (isHoldingFileListUpdates) {
+                if (it.value == null) {
+                    // A new directory started loading. Remember to clear the old list, or the
+                    // new list would be diffed against it on the main thread.
+                    isHeldFileListCleared = true
+                }
                 heldFileList = it
             } else {
                 onFileListChanged(it)
@@ -1656,6 +1661,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private var heldFileList: Stateful<List<FileItem>>? = null
 
+    private var isHeldFileListCleared = false
+
     private val releaseFileListUpdatesRunnable = Runnable { releaseFileListUpdates() }
 
     private var closeDrawerOnStop = false
@@ -1682,6 +1689,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.drawerLayout?.removeCallbacks(releaseFileListUpdatesRunnable)
         val fileList = heldFileList ?: return
         heldFileList = null
+        if (isHeldFileListCleared) {
+            isHeldFileListCleared = false
+            if (fileList.value != null) {
+                adapter.clear()
+            }
+        }
         onFileListChanged(fileList)
     }
 
@@ -1706,6 +1719,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.drawerLayout?.removeCallbacks(releaseFileListUpdatesRunnable)
         isHoldingFileListUpdates = false
         heldFileList = null
+        isHeldFileListCleared = false
     }
 
     private fun ensureStorageAccess() {

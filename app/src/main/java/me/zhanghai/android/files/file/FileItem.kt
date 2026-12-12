@@ -45,9 +45,9 @@ data class FileItem(
 
 @WorkerThread
 @Throws(IOException::class)
-fun Path.loadFileItem(): FileItem {
+fun Path.loadFileItem(collator: Collator = Collator.getInstance()): FileItem {
     var t = System.nanoTime()
-    val nameCollationKey = Collator.getInstance().getCollationKeyForFileName(name)
+    val nameCollationKey = collator.getCollationKeyForFileName(name)
     PerfTrace.collationNanos.addAndGet(System.nanoTime() - t)
     t = System.nanoTime()
     val attributes = readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)

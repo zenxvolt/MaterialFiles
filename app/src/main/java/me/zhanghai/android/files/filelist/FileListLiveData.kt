@@ -8,6 +8,7 @@ package me.zhanghai.android.files.filelist
 import android.os.AsyncTask
 import android.os.Handler
 import android.os.Looper
+import java.text.Collator
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.Path
 import me.zhanghai.android.files.file.FileItem
@@ -59,9 +60,11 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
             val value = try {
                 path.newDirectoryStream().use { directoryStream ->
                     val fileList = mutableListOf<FileItem>()
+                    // Getting a collator clones the default one, so do it once per load.
+                    val collator = Collator.getInstance()
                     for (path in directoryStream) {
                         try {
-                            fileList.add(path.loadFileItem())
+                            fileList.add(path.loadFileItem(collator))
                         } catch (e: DirectoryIteratorException) {
                             // TODO: Ignoring such a file can be misleading and we need to support
                             //  files without information.

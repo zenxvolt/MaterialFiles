@@ -14,6 +14,7 @@ import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.files.provider.linux.syscall.Syscall
 import me.zhanghai.android.files.provider.linux.syscall.SyscallException
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 internal object LinuxUserPrincipalLookupService : UserPrincipalLookupService() {
     @Throws(IOException::class)
@@ -38,10 +39,17 @@ internal object LinuxUserPrincipalLookupService : UserPrincipalLookupService() {
             throw e.toFileSystemException(null)
         }
 
+    // Looking up names for every file while listing a directory adds up, and the names of IDs
+    // don't change while the app is running.
+    private val userCache = ConcurrentHashMap<Int, PosixUser>()
+
+    private val groupCache = ConcurrentHashMap<Int, PosixGroup>()
+
     @Throws(SyscallException::class)
     fun getUserById(uid: Int): PosixUser {
+        userCache[uid]?.let { return it }
         val passwd = Syscall.getpwuid(uid)
-        return PosixUser(uid, passwd?.pw_name)
+        return PosixUser(uid, passwd?.pw_name).also { userCache[uid] = it }
     }
 
     @Throws(IOException::class)
@@ -68,7 +76,8 @@ internal object LinuxUserPrincipalLookupService : UserPrincipalLookupService() {
 
     @Throws(SyscallException::class)
     fun getGroupById(gid: Int): PosixGroup {
+        groupCache[gid]?.let { return it }
         val group = Syscall.getgrgid(gid)
-        return PosixGroup(gid, group?.gr_name)
+        return PosixGroup(gid, group?.gr_name).also { groupCache[gid] = it }
     }
 }
