@@ -8,6 +8,7 @@ package net.schmizz.sshj.sftp;
 import net.schmizz.concurrent.Promise;
 
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 import androidx.annotation.NonNull;
 
@@ -18,6 +19,21 @@ public class RemoteFileAccessor {
     public static Promise<Response, SFTPException> asyncRead(@NonNull RemoteFile file, long offset,
                                                              int length) throws IOException {
         return file.asyncRead(offset, length);
+    }
+
+    @NonNull
+    public static Promise<Response, SFTPException> asyncWrite(@NonNull RemoteFile file,
+                                                              long offset, @NonNull byte[] data,
+                                                              int dataOffset, int length)
+            throws IOException {
+        return file.asyncWrite(offset, data, dataOffset, length);
+    }
+
+    public static void checkWriteResponse(@NonNull RemoteFile file,
+                                          @NonNull Promise<Response, SFTPException> response)
+            throws SFTPException {
+        response.retrieve(file.requester.getTimeoutMs(), TimeUnit.MILLISECONDS)
+                .ensureStatusPacketIsOK();
     }
 
     @NonNull
