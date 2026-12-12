@@ -30,7 +30,7 @@
             android:id="@+id/recyclerView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:paddingBottom="@dimen/list_bottom_padding_with_fab"
+            android:paddingBottom="@dimen/list_bottom_padding_with_two_fabs"
             android:clipToPadding="false"
             android:fitsSystemWindows="true"
             android:scrollbarStyle="outsideOverlay"
