@@ -245,6 +245,8 @@ object Client {
                 // before waiting for a window adjustment, which caps pipelined SFTP reads to about
                 // (window / 2) / round-trip time.
                 connection.windowSize = WINDOW_SIZE
+                connectTimeout = CONNECT_TIMEOUT_MILLIS
+                connection.keepAlive.keepAliveInterval = KEEP_ALIVE_INTERVAL_SECONDS
             }
             try {
                 sshClient.connect(authority.host, authority.port)
@@ -275,6 +277,9 @@ object Client {
             val platformCipherNames = PlatformGcmCiphers.factories.map { it.name }.toSet()
             cipherFactories = PlatformGcmCiphers.factories +
                 cipherFactories.filter { it.name !in platformCipherNames }
+            // Detect a connection that stopped working, e.g. when the network or a NAT drops it,
+            // so that it's closed and a new one is made next time, instead of hanging forever.
+            keepAliveProvider = SshKeepAlive.provider(KEEP_ALIVE_TIMEOUT_SECONDS)
         }
 
     interface Path {
@@ -284,4 +289,10 @@ object Client {
     }
 
     private const val WINDOW_SIZE = 8L * 1024 * 1024
+
+    private const val CONNECT_TIMEOUT_MILLIS = 30_000
+
+    private const val KEEP_ALIVE_INTERVAL_SECONDS = 10
+
+    private const val KEEP_ALIVE_TIMEOUT_SECONDS = 30
 }
