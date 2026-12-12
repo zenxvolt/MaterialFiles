@@ -12,6 +12,8 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatDialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.navigation.EditBookmarkDirectoryDialogActivity
+import me.zhanghai.android.files.navigation.EditBookmarkDirectoryDialogFragment
 import me.zhanghai.android.files.file.asExternalStorageUri
 import me.zhanghai.android.files.provider.document.resolver.ExternalStorageProviderHacks
 import me.zhanghai.android.files.util.createIntent
@@ -40,6 +42,9 @@ class AddStorageDialogFragment : AppCompatDialogFragment() {
 
     companion object {
         private val STORAGE_TYPES = listOfNotNull(
+            R.string.storage_add_storage_bookmark_directory to
+                EditBookmarkDirectoryDialogActivity::class.createIntent()
+                    .putArgs(EditBookmarkDirectoryDialogFragment.Args()),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 R.string.storage_add_storage_android_data to
                     AddExternalStorageShortcutActivity ::class.createIntent().putArgs(

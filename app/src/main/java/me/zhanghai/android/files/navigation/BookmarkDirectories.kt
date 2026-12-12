@@ -32,5 +32,6 @@ object BookmarkDirectories {
         val bookmarkDirectories = Settings.BOOKMARK_DIRECTORIES.valueCompat.toMutableList()
             .apply { removeFirst { it.id == bookmarkDirectory.id } }
         Settings.BOOKMARK_DIRECTORIES.putValue(bookmarkDirectories)
+        NavigationSections.removeItem(NavigationSections.getBookmarkDirectoryKey(bookmarkDirectory))
     }
 }

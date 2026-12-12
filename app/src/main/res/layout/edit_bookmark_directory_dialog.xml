@@ -53,6 +53,18 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
             </me.zhanghai.android.files.ui.ReadOnlyTextInputLayout>
+
+            <me.zhanghai.android.files.ui.ReadOnlyTextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:hint="@string/navigation_edit_bookmark_directory_section">
+
+                <me.zhanghai.android.files.ui.ReadOnlyTextInputEditText
+                    android:id="@+id/sectionText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </me.zhanghai.android.files.ui.ReadOnlyTextInputLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </FrameLayout>

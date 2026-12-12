@@ -62,17 +62,9 @@
             android:title="@string/settings_default_directory_title"
             app:useSimpleSummaryProvider="true" />
 
-        <me.zhanghai.android.files.settings.StoragesPreference
-            android:title="@string/settings_storages_title"
-            android:summary="@string/settings_storages_summary_empty" />
-
-        <me.zhanghai.android.files.settings.StandardDirectoriesPreference
-            android:title="@string/settings_standard_directories_title"
-            android:summary="@string/settings_standard_directories_summary_empty" />
-
-        <me.zhanghai.android.files.settings.BookmarkDirectoriesPreference
-            android:title="@string/settings_bookmark_directories_title"
-            android:summary="@string/settings_bookmark_directories_summary_empty" />
+        <me.zhanghai.android.files.settings.NavigationSectionsPreference
+            android:title="@string/settings_navigation_sections_title"
+            android:summary="@string/settings_navigation_sections_summary" />
 
         <me.zhanghai.android.files.settings.RootStrategyPreference
             android:key="@string/pref_key_root_strategy"

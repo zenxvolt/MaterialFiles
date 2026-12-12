@@ -18,54 +18,64 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.about.AboutActivity
 import me.zhanghai.android.files.compat.getDescriptionCompat
-import me.zhanghai.android.files.compat.isPrimaryCompat
 import me.zhanghai.android.files.compat.pathCompat
 import me.zhanghai.android.files.file.JavaFile
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.ftpserver.FtpServerActivity
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.SettingsActivity
-import me.zhanghai.android.files.settings.StandardDirectoryListActivity
 import me.zhanghai.android.files.storage.AddStorageDialogActivity
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.Storage
-import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.util.createIntent
-import me.zhanghai.android.files.util.isMounted
 import me.zhanghai.android.files.util.putArgs
-import me.zhanghai.android.files.util.supportsExternalStorageManager
 import me.zhanghai.android.files.util.valueCompat
 
 val navigationItems: List<NavigationItem?>
     get() =
         mutableListOf<NavigationItem?>().apply {
-            addAll(storageItems)
-            if (Environment::class.supportsExternalStorageManager()) {
-                // Starting with R, we can get read/write access to non-primary storage volumes with
-                // MANAGE_EXTERNAL_STORAGE. However before R, we only have read-only access to them
-                // and need to use the Storage Access Framework instead, so hide them in this case
-                // to avoid confusion.
-                addAll(storageVolumeItems)
+            for (resolvedSection in NavigationSections.resolve(false)) {
+                val section = resolvedSection.section
+                val items = resolvedSection.entries.map { it.toNavigationItem() }
+                if (!section.isDefault && items.isEmpty()) {
+                    continue
+                }
+                if (isNotEmpty()) {
+                    add(null)
+                }
+                if (section.isNameVisible && section.name.isNotBlank()) {
+                    add(NavigationSectionHeaderItem(section))
+                }
+                addAll(items)
+                if (section.isDefault) {
+                    add(AddStorageItem())
+                }
             }
-            add(AddStorageItem())
             add(null)
             add(RecentFilesItem())
-            addAll(standardDirectoryItems)
-            val bookmarkDirectoryItems = bookmarkDirectoryItems
-            if (bookmarkDirectoryItems.isNotEmpty()) {
-                add(null)
-                addAll(bookmarkDirectoryItems)
-            }
-            add(null)
             addAll(menuItems)
         }
 
-private val storageItems: List<NavigationItem>
-    @Size(min = 0)
-    get() =
-        Settings.STORAGES.valueCompat.filter { it.isVisible }.map {
-            if (it.path != null) PathStorageItem(it) else IntentStorageItem(it)
-        }
+private fun NavigationSections.Entry.toNavigationItem(): NavigationItem =
+    when (this) {
+        is NavigationSections.Entry.StorageEntry ->
+            if (storage.path != null) PathStorageItem(storage) else IntentStorageItem(storage)
+        is NavigationSections.Entry.StorageVolumeEntry -> StorageVolumeItem(storageVolume)
+        is NavigationSections.Entry.BookmarkDirectoryEntry ->
+            BookmarkDirectoryItem(bookmarkDirectory)
+    }
+
+class NavigationSectionHeaderItem(private val section: NavigationSection) : NavigationItem() {
+    override val id: Long
+        get() = section.id.inv()
+
+    override val iconRes: Int?
+        get() = null
+
+    override fun getTitle(context: Context): String = section.name
+
+    override fun onClick(listener: Listener) {}
+}
 
 private abstract class PathItem(val path: Path) : NavigationItem() {
     override fun isChecked(listener: Listener): Boolean =
@@ -134,12 +144,6 @@ private class IntentStorageItem(
         return true
     }
 }
-
-private val storageVolumeItems: List<NavigationItem>
-    @Size(min = 0)
-    get() =
-        StorageVolumeListLiveData.valueCompat.filter { !it.isPrimaryCompat && it.isMounted }
-            .map { StorageVolumeItem(it) }
 
 private class StorageVolumeItem(
     private val storageVolume: StorageVolume
@@ -213,35 +217,6 @@ private class RecentFilesItem : NavigationItem() {
     override fun onClick(listener: Listener) {
         listener.showRecentFiles()
         listener.closeNavigationDrawer()
-    }
-}
-
-private val standardDirectoryItems: List<NavigationItem>
-    @Size(min = 0)
-    get() =
-        StandardDirectoriesLiveData.valueCompat
-            .filter { it.isEnabled }
-            .map { StandardDirectoryItem(it) }
-
-private class StandardDirectoryItem(
-    private val standardDirectory: StandardDirectory
-) : PathItem(Paths.get(getExternalStorageDirectory(standardDirectory.relativePath))) {
-    init {
-        require(standardDirectory.isEnabled)
-    }
-
-    override val id: Long
-        get() = standardDirectory.id
-
-    override val iconRes: Int
-        @DrawableRes
-        get() = standardDirectory.iconRes
-
-    override fun getTitle(context: Context): String = standardDirectory.getTitle(context)
-
-    override fun onLongClick(listener: Listener): Boolean {
-        listener.launchIntent(StandardDirectoryListActivity::class.createIntent())
-        return true
     }
 }
 
@@ -339,13 +314,22 @@ private val DEFAULT_STANDARD_DIRECTORIES = listOf(
     )
 )
 
+/** Returns the icon of the standard directory at [path], or the generic directory icon. */
+@DrawableRes
+internal fun getBookmarkDirectoryIconRes(path: Path): Int {
+    for (standardDirectory in DEFAULT_STANDARD_DIRECTORIES) {
+        for (relativePath in standardDirectory.relativePath.split(relativePathSeparator)) {
+            if (Paths.get(getExternalStorageDirectory(relativePath)) == path) {
+                return standardDirectory.iconRes
+            }
+        }
+    }
+    return R.drawable.directory_icon_white_24dp
+}
+
 internal fun getExternalStorageDirectory(relativePath: String): String =
     @Suppress("DEPRECATION")
     Environment.getExternalStoragePublicDirectory(relativePath).path
-
-private val bookmarkDirectoryItems: List<NavigationItem>
-    @Size(min = 0)
-    get() = Settings.BOOKMARK_DIRECTORIES.valueCompat.map { BookmarkDirectoryItem(it) }
 
 private class BookmarkDirectoryItem(
     private val bookmarkDirectory: BookmarkDirectory
@@ -356,7 +340,7 @@ private class BookmarkDirectoryItem(
         get() = bookmarkDirectory.id
 
     @DrawableRes
-    override val iconRes: Int = R.drawable.directory_icon_white_24dp
+    override val iconRes: Int = getBookmarkDirectoryIconRes(bookmarkDirectory.path)
 
     override fun getTitle(context: Context): String = bookmarkDirectory.name
 

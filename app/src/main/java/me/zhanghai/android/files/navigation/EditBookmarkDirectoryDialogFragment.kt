@@ -17,6 +17,7 @@ import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.EditBookmarkDirectoryDialogBinding
 import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.filelist.toUserFriendlyString
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
@@ -29,48 +30,79 @@ import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.putState
 import me.zhanghai.android.files.util.setTextWithSelection
 
+/** Edits a bookmark directory, or adds a new one when no bookmark directory is given. */
 class EditBookmarkDirectoryDialogFragment : AppCompatDialogFragment() {
     private val openPathLauncher =
         registerForActivityResult(FileListActivity.OpenDirectoryContract(), ::onOpenPathResult)
 
     private val args by args<Args>()
 
-    private lateinit var path: Path
+    private var path: Path? = null
+
+    private var sectionId = NavigationSection.DEFAULT_ID
 
     private lateinit var binding: EditBookmarkDirectoryDialogBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        path = savedInstanceState?.getState<State>()?.path ?: args.bookmarkDirectory.path
+        val bookmarkDirectory = args.bookmarkDirectory
+        val state = savedInstanceState?.getState<State>()
+        if (state != null) {
+            path = state.path
+            sectionId = state.sectionId
+        } else {
+            path = bookmarkDirectory?.path
+            if (bookmarkDirectory != null) {
+                sectionId = NavigationSections.getSectionIdOfItem(
+                    NavigationSections.getBookmarkDirectoryKey(bookmarkDirectory)
+                )
+            }
+            if (path == null) {
+                openPathLauncher.launchSafe(null, this)
+            }
+        }
     }
 
-    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        MaterialAlertDialogBuilder(requireContext(), theme)
-            .setTitle(R.string.navigation_edit_bookmark_directory_title)
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val bookmarkDirectory = args.bookmarkDirectory
+        return MaterialAlertDialogBuilder(requireContext(), theme)
+            .setTitle(
+                if (bookmarkDirectory != null) {
+                    R.string.navigation_edit_bookmark_directory_title
+                } else {
+                    R.string.navigation_add_bookmark_directory_title
+                }
+            )
             .apply {
                 binding = EditBookmarkDirectoryDialogBinding.inflate(context.layoutInflater)
-                val bookmarkDirectory = args.bookmarkDirectory
-                binding.nameLayout.placeholderText = bookmarkDirectory.defaultName
-                if (savedInstanceState == null) {
+                updateNamePlaceholder()
+                if (savedInstanceState == null && bookmarkDirectory != null) {
                     binding.nameEdit.setTextWithSelection(bookmarkDirectory.name)
                 }
                 updatePathText()
                 binding.pathText.setOnClickListener { onEditPath() }
+                updateSectionText()
+                binding.sectionText.setOnClickListener { onEditSection() }
                 setView(binding.root)
             }
             .setPositiveButton(android.R.string.ok) { _, _ -> save() }
             .setNegativeButton(android.R.string.cancel) { dialog, _ -> dialog.cancel() }
-            .setNeutralButton(R.string.remove) { _, _ -> remove() }
+            .apply {
+                if (bookmarkDirectory != null) {
+                    setNeutralButton(R.string.remove) { _, _ -> remove() }
+                }
+            }
             .create()
             .apply {
                 window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
             }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
-        outState.putState(State(path))
+        outState.putState(State(path, sectionId))
     }
 
     private fun onEditPath() {
@@ -78,25 +110,85 @@ class EditBookmarkDirectoryDialogFragment : AppCompatDialogFragment() {
     }
 
     private fun onOpenPathResult(result: Path?) {
-        result ?: return
+        if (result == null) {
+            if (path == null) {
+                finish()
+            }
+            return
+        }
         path = result
-        updatePathText()
+        if (this::binding.isInitialized) {
+            updateNamePlaceholder()
+            updatePathText()
+        }
+    }
+
+    private fun updateNamePlaceholder() {
+        binding.nameLayout.placeholderText = args.bookmarkDirectory?.defaultName ?: path?.name
     }
 
     private fun updatePathText() {
-        binding.pathText.setText(path.toUserFriendlyString())
+        binding.pathText.setText(path?.toUserFriendlyString())
+    }
+
+    private fun onEditSection() {
+        val sections = NavigationSections.sections
+        val names = sections.map {
+            when {
+                it.isDefault -> getString(R.string.navigation_section_default)
+                it.name.isBlank() -> getString(R.string.navigation_section_unnamed)
+                else -> it.name
+            }
+        }
+        val checkedItem = sections.indexOfFirst { it.id == sectionId }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.navigation_edit_bookmark_directory_section)
+            .setSingleChoiceItems(names.toTypedArray<CharSequence>(), checkedItem) { dialog, which ->
+                sectionId = sections[which].id
+                updateSectionText()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun updateSectionText() {
+        val section = NavigationSections.sections.firstOrNull { it.id == sectionId }
+        binding.sectionText.setText(
+            when {
+                section == null || section.isDefault ->
+                    getString(R.string.navigation_section_default)
+                section.name.isBlank() -> getString(R.string.navigation_section_unnamed)
+                else -> section.name
+            }
+        )
     }
 
     private fun save() {
+        val path = path
+        if (path == null) {
+            finish()
+            return
+        }
         val customName = binding.nameEdit.text.toString()
             .takeIf { it.isNotEmpty() && it != binding.nameLayout.placeholderText }
-        val bookmarkDirectory = args.bookmarkDirectory.copy(customName = customName, path = path)
-        BookmarkDirectories.replace(bookmarkDirectory)
+        val oldBookmarkDirectory = args.bookmarkDirectory
+        val bookmarkDirectory = if (oldBookmarkDirectory != null) {
+            oldBookmarkDirectory.copy(customName = customName, path = path)
+                .also { BookmarkDirectories.replace(it) }
+        } else {
+            BookmarkDirectory(customName, path).also { BookmarkDirectories.add(it) }
+        }
+        val key = NavigationSections.getBookmarkDirectoryKey(bookmarkDirectory)
+        if (oldBookmarkDirectory == null ||
+            NavigationSections.getSectionIdOfItem(key) != sectionId) {
+            NavigationSections.moveItemToSection(key, sectionId)
+        }
         finish()
     }
 
     private fun remove() {
-        BookmarkDirectories.remove(args.bookmarkDirectory)
+        args.bookmarkDirectory?.let { BookmarkDirectories.remove(it) }
         finish()
     }
 
@@ -107,8 +199,11 @@ class EditBookmarkDirectoryDialogFragment : AppCompatDialogFragment() {
     }
 
     @Parcelize
-    class Args(val bookmarkDirectory: BookmarkDirectory) : ParcelableArgs
+    class Args(val bookmarkDirectory: BookmarkDirectory? = null) : ParcelableArgs
 
     @Parcelize
-    private class State(var path: @WriteWith<ParcelableParceler> Path) : ParcelableState
+    private class State(
+        val path: @WriteWith<ParcelableParceler> Path?,
+        val sectionId: Long
+    ) : ParcelableState
 }

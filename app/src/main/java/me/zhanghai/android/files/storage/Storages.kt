@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.storage
 
+import me.zhanghai.android.files.navigation.NavigationSections
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.removeFirst
 import me.zhanghai.android.files.util.valueCompat
@@ -38,5 +39,6 @@ object Storages {
         val bookmarkDirectories = Settings.STORAGES.valueCompat.toMutableList()
             .apply { removeFirst { it.id == storage.id } }
         Settings.STORAGES.putValue(bookmarkDirectories)
+        NavigationSections.removeItem(NavigationSections.getStorageKey(storage))
     }
 }

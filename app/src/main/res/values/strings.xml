@@ -680,6 +680,26 @@
 
     <string name="navigation_storage_subtitle_format">%1$s free of %2$s</string>
     <string name="navigation_add_storage">Add storage…</string>
+    <string name="navigation_section_default">Default section</string>
+    <string name="navigation_section_unnamed">Unnamed section</string>
+    <string name="navigation_section_folders">Folders</string>
+    <string name="navigation_section_bookmarks">Bookmarks</string>
+    <string name="navigation_section_name">Name</string>
+    <string name="navigation_section_name_hidden">Name hidden in the drawer</string>
+    <string name="navigation_section_add">Add section</string>
+    <string name="navigation_section_rename">Rename</string>
+    <string name="navigation_section_show_name">Show name</string>
+    <string name="navigation_section_hide_name">Hide name</string>
+    <string name="navigation_section_move_up">Move up</string>
+    <string name="navigation_section_move_down">Move down</string>
+    <string name="navigation_section_move_to">Move to section</string>
+    <string name="navigation_section_remove_message_format">Remove section “%1$s”? Its items will move to the default section.</string>
+    <string name="navigation_section_entry_hidden_format">%1$s (hidden)</string>
+    <string name="navigation_add_bookmark_directory_title">Add bookmark</string>
+    <string name="navigation_edit_bookmark_directory_section">Section</string>
+    <string name="storage_add_storage_bookmark_directory">Bookmark folder</string>
+    <string name="settings_navigation_sections_title">Drawer sections</string>
+    <string name="settings_navigation_sections_summary">Organize storages and bookmark folders into sections</string>
     <string name="navigation_standard_directory_alarms">Alarms</string>
     <string name="navigation_standard_directory_dcim">DCIM</string>
     <string name="navigation_standard_directory_documents">Documents</string>
