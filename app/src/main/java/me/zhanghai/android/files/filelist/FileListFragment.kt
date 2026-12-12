@@ -370,7 +370,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             onSearchViewExpandedChanged(it)
         }
         viewModel.breadcrumbLiveData.observe(viewLifecycleOwner) {
-            binding.breadcrumbLayout.setData(it)
+            if (isHoldingFileListUpdates) {
+                heldBreadcrumbData = it
+            } else {
+                binding.breadcrumbLayout.setData(it)
+            }
         }
         viewModel.viewTypeLiveData.observe(viewLifecycleOwner) { onViewTypeChanged(it) }
         // Live data only calls observeForever() on its sources when it is active, so we have to
@@ -381,7 +385,15 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 onPersistentDrawerOpenChanged(it)
             }
         }
-        viewModel.sortOptionsLiveData.observe(viewLifecycleOwner) { onSortOptionsChanged(it) }
+        viewModel.sortOptionsLiveData.observe(viewLifecycleOwner) {
+            if (isHoldingFileListUpdates) {
+                // Sorting the old list with the new directory's sort options would visibly shuffle
+                // it right before the new list replaces it.
+                heldSortOptions = it
+            } else {
+                onSortOptionsChanged(it)
+            }
+        }
         viewModel.viewSortPathSpecificLiveData.observe(viewLifecycleOwner) {
             onViewSortPathSpecificChanged(it)
         }
@@ -1650,6 +1662,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private var isHeldFileListCleared = false
 
+    private var heldBreadcrumbData: BreadcrumbData? = null
+
+    private var heldSortOptions: FileSortOptions? = null
+
     private val releaseFileListUpdatesRunnable = Runnable { releaseFileListUpdates() }
 
     private var closeDrawerOnStop = false
@@ -1674,15 +1690,25 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         isHoldingFileListUpdates = false
         binding.drawerLayout?.removeCallbacks(releaseFileListUpdatesRunnable)
-        val fileList = heldFileList ?: return
+        // Switch the breadcrumb, the sort options and the list together, so that the old list is
+        // never shown under the new directory.
+        val fileList = heldFileList
         heldFileList = null
         if (isHeldFileListCleared) {
             isHeldFileListCleared = false
-            if (fileList.value != null) {
-                adapter.clear()
-            }
+            adapter.clear()
         }
-        onFileListChanged(fileList)
+        heldSortOptions?.let {
+            heldSortOptions = null
+            onSortOptionsChanged(it)
+        }
+        heldBreadcrumbData?.let {
+            heldBreadcrumbData = null
+            binding.breadcrumbLayout.setData(it)
+        }
+        if (fileList != null) {
+            onFileListChanged(fileList)
+        }
     }
 
     override fun closeNavigationDrawerWhenHidden() {
@@ -1707,6 +1733,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         isHoldingFileListUpdates = false
         heldFileList = null
         isHeldFileListCleared = false
+        heldBreadcrumbData = null
+        heldSortOptions = null
     }
 
     private fun ensureStorageAccess() {
