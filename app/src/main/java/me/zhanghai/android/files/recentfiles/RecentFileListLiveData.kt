@@ -103,12 +103,12 @@ class RecentFileListLiveData(
                     return@post
                 }
                 value = if (result is RecentFilesResult) {
-                    lastChangeKey = result.changeKey
+                    this@RecentFileListLiveData.lastChangeKey = result.changeKey
                     val recentFiles = result.recentFiles
                     recentFileTimes = recentFiles.associate { it.file.path to it.recentTime }
                     Success(recentFiles.map { it.file })
                 } else {
-                    lastChangeKey = null
+                    this@RecentFileListLiveData.lastChangeKey = null
                     Failure(valueCompat.value, result as Exception)
                 }
             }
