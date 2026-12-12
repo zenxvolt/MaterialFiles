@@ -21,6 +21,7 @@ import me.zhanghai.android.files.util.Stateful
 import me.zhanghai.android.files.util.Success
 import me.zhanghai.android.files.util.valueCompat
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 
@@ -63,6 +64,10 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                     // Getting a collator clones the default one, so do it once per load.
                     val collator = Collator.getInstance()
                     for (path in directoryStream) {
+                        // Stop a load that was replaced instead of reading the rest for nothing.
+                        if (Thread.interrupted()) {
+                            throw InterruptedIOException()
+                        }
                         try {
                             fileList.add(path.loadFileItem(collator))
                         } catch (e: DirectoryIteratorException) {

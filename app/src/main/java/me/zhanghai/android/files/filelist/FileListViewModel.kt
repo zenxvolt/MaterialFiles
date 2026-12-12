@@ -279,6 +279,8 @@ class FileListViewModel : ViewModel() {
 
         private var isShowingRecentFiles = false
 
+        private var sourceKey: Triple<Path, SearchState, Boolean>? = null
+
         val recentFileTimes: Map<Path, Long>
             get() = (liveData as? RecentFileListLiveData)?.recentFileTimes ?: emptyMap()
 
@@ -298,6 +300,13 @@ class FileListViewModel : ViewModel() {
             val searchState = searchStateLiveData.valueCompat
             val isShowingRecentFiles = isShowingRecentFilesLiveData.valueCompat
             this.isShowingRecentFiles = isShowingRecentFiles
+            // Each source emits its initial value when this becomes active, which used to start a
+            // second load of the same directory that ran alongside the first one.
+            val sourceKey = Triple(path, searchState, isShowingRecentFiles)
+            if (liveData != null && sourceKey == this.sourceKey) {
+                return
+            }
+            this.sourceKey = sourceKey
             liveData?.let {
                 removeSource(it)
                 it.close()
@@ -326,6 +335,7 @@ class FileListViewModel : ViewModel() {
                 it.close()
                 this.liveData = null
             }
+            sourceKey = null
         }
     }
 }
