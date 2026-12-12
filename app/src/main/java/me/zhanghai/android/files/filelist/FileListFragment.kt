@@ -293,6 +293,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.drawerLayout?.let {
             addOnBackPressedCallback(DrawerLayoutOnBackPressedCallback(it))
             it.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+                override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
+                    // Start loading once most of the drawer is off screen, instead of waiting for
+                    // the whole animation, so the switch doesn't feel delayed.
+                    if (slideOffset <= DRAWER_CLOSED_ACTION_SLIDE_OFFSET) {
+                        runPendingDrawerClosedAction()
+                    }
+                }
+
                 override fun onDrawerClosed(drawerView: View) {
                     runPendingDrawerClosedAction()
                 }
@@ -1832,6 +1840,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     companion object {
+        private const val DRAWER_CLOSED_ACTION_SLIDE_OFFSET = 0.35f
+
         private const val ACTION_VIEW_DOWNLOADS =
             "me.zhanghai.android.files.intent.action.VIEW_DOWNLOADS"
 
