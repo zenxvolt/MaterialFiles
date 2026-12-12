@@ -38,8 +38,11 @@ abstract class NavigationItem {
         fun launchIntent(intent: Intent)
         fun showRecentFiles()
         fun closeNavigationDrawer()
-        /** Closes the drawer and runs [action] once it has finished closing. */
-        fun closeNavigationDrawerThen(action: () -> Unit)
+        /**
+         * Runs [navigate] right away and closes the drawer, showing the new file list only once
+         * the drawer has closed.
+         */
+        fun navigateAndCloseNavigationDrawer(navigate: () -> Unit)
         /** Closes the drawer without animation once another screen covers it. */
         fun closeNavigationDrawerWhenHidden()
     }

@@ -82,9 +82,7 @@ private abstract class PathItem(val path: Path) : NavigationItem() {
         !listener.isShowingRecentFiles && listener.currentPath == path
 
     override fun onClick(listener: Listener) {
-        // Loading and showing the new directory while the drawer is still animating makes the
-        // animation stutter, so wait for the drawer to close first.
-        listener.closeNavigationDrawerThen {
+        listener.navigateAndCloseNavigationDrawer {
             if (this is NavigationRoot) {
                 listener.navigateToRoot(path)
             } else {
@@ -218,7 +216,7 @@ private class RecentFilesItem : NavigationItem() {
     override fun isChecked(listener: Listener): Boolean = listener.isShowingRecentFiles
 
     override fun onClick(listener: Listener) {
-        listener.closeNavigationDrawerThen { listener.showRecentFiles() }
+        listener.navigateAndCloseNavigationDrawer { listener.showRecentFiles() }
     }
 }
 

@@ -293,22 +293,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.drawerLayout?.let {
             addOnBackPressedCallback(DrawerLayoutOnBackPressedCallback(it))
             it.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
-                override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
-                    // Start loading once most of the drawer is off screen, instead of waiting for
-                    // the whole animation, so the switch doesn't feel delayed.
-                    if (slideOffset <= DRAWER_CLOSED_ACTION_SLIDE_OFFSET) {
-                        runPendingDrawerClosedAction()
-                    }
-                }
-
                 override fun onDrawerClosed(drawerView: View) {
-                    runPendingDrawerClosedAction()
+                    releaseFileListUpdates()
                 }
 
                 override fun onDrawerOpened(drawerView: View) {
-                    // The user opened the drawer again before it finished closing, so don't drop
-                    // what they picked.
-                    runPendingDrawerClosedAction()
+                    // The user opened the drawer again before it finished closing.
+                    releaseFileListUpdates()
                 }
             })
         }
@@ -401,7 +392,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.isShowingRecentFilesLiveData.observe(viewLifecycleOwner) {
             onIsShowingRecentFilesChanged(it)
         }
-        viewModel.fileListLiveData.observe(viewLifecycleOwner) { onFileListChanged(it) }
+        viewModel.fileListLiveData.observe(viewLifecycleOwner) {
+            if (isHoldingFileListUpdates) {
+                heldFileList = it
+            } else {
+                onFileListChanged(it)
+            }
+        }
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
             onShowHiddenFilesChanged(it)
         }
@@ -1639,25 +1636,40 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.drawerLayout?.closeDrawer(GravityCompat.START)
     }
 
-    private var pendingDrawerClosedAction: (() -> Unit)? = null
+    // The directory starts loading as soon as it's picked in the drawer, but laying out the new
+    // file list on the main thread while the drawer animates makes the animation stutter, so the
+    // list is only updated once the drawer has closed.
+    private var isHoldingFileListUpdates = false
+
+    private var heldFileList: Stateful<List<FileItem>>? = null
+
+    private val releaseFileListUpdatesRunnable = Runnable { releaseFileListUpdates() }
 
     private var closeDrawerOnStop = false
 
-    override fun closeNavigationDrawerThen(action: () -> Unit) {
+    override fun navigateAndCloseNavigationDrawer(navigate: () -> Unit) {
         val drawerLayout = binding.drawerLayout
         if (drawerLayout == null || !drawerLayout.isDrawerVisible(GravityCompat.START)) {
-            pendingDrawerClosedAction = null
-            action()
+            navigate()
             return
         }
-        pendingDrawerClosedAction = action
+        isHoldingFileListUpdates = true
+        navigate()
         drawerLayout.closeDrawer(GravityCompat.START)
+        // In case the drawer never reports being closed.
+        drawerLayout.removeCallbacks(releaseFileListUpdatesRunnable)
+        drawerLayout.postDelayed(releaseFileListUpdatesRunnable, FILE_LIST_HOLD_TIMEOUT_MILLIS)
     }
 
-    private fun runPendingDrawerClosedAction() {
-        val action = pendingDrawerClosedAction ?: return
-        pendingDrawerClosedAction = null
-        action()
+    private fun releaseFileListUpdates() {
+        if (!isHoldingFileListUpdates) {
+            return
+        }
+        isHoldingFileListUpdates = false
+        binding.drawerLayout?.removeCallbacks(releaseFileListUpdatesRunnable)
+        val fileList = heldFileList ?: return
+        heldFileList = null
+        onFileListChanged(fileList)
     }
 
     override fun closeNavigationDrawerWhenHidden() {
@@ -1678,7 +1690,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     override fun onDestroyView() {
         super.onDestroyView()
 
-        pendingDrawerClosedAction = null
+        binding.drawerLayout?.removeCallbacks(releaseFileListUpdatesRunnable)
+        isHoldingFileListUpdates = false
+        heldFileList = null
     }
 
     private fun ensureStorageAccess() {
@@ -1840,7 +1854,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     companion object {
-        private const val DRAWER_CLOSED_ACTION_SLIDE_OFFSET = 0.35f
+        private const val FILE_LIST_HOLD_TIMEOUT_MILLIS = 1000L
 
         private const val ACTION_VIEW_DOWNLOADS =
             "me.zhanghai.android.files.intent.action.VIEW_DOWNLOADS"

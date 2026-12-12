@@ -90,8 +90,8 @@ class NavigationFragment : Fragment(), NavigationItem.Listener {
         listener.closeNavigationDrawer()
     }
 
-    override fun closeNavigationDrawerThen(action: () -> Unit) {
-        listener.closeNavigationDrawerThen(action)
+    override fun navigateAndCloseNavigationDrawer(navigate: () -> Unit) {
+        listener.navigateAndCloseNavigationDrawer(navigate)
     }
 
     override fun closeNavigationDrawerWhenHidden() {
@@ -108,7 +108,7 @@ class NavigationFragment : Fragment(), NavigationItem.Listener {
         fun observeIsShowingRecentFiles(owner: LifecycleOwner, observer: (Boolean) -> Unit)
         fun showRecentFiles()
         fun closeNavigationDrawer()
-        fun closeNavigationDrawerThen(action: () -> Unit)
+        fun navigateAndCloseNavigationDrawer(navigate: () -> Unit)
         fun closeNavigationDrawerWhenHidden()
     }
 }
