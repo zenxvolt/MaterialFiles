@@ -91,28 +91,27 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
     override fun isRootRequired(isAttributeAccess: Boolean): Boolean {
         val path = toString()
         return storageVolumeDirectories.none {
-            path.isInDirectory(it) && path.isAccessibleInStorageVolume(it, isAttributeAccess)
+            path.isInDirectory(it.directory) &&
+                path.isAccessibleInStorageVolume(it, isAttributeAccess)
         }
     }
 
     private fun String.isAccessibleInStorageVolume(
-        storageVolumeDirectory: String,
+        directories: StorageVolumeDirectories,
         isAttributeAccess: Boolean
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val parentDirectory = parentDirectory
-            val androidDataDirectory = storageVolumeDirectory.resolve(ANDROID_DATA)
+            val androidDataDirectory = directories.androidData
             val isInAndroidDataDirectory = if (isAttributeAccess && parentDirectory != null) {
                 parentDirectory.isInDirectory(androidDataDirectory)
             } else {
                 isInDirectory(androidDataDirectory)
             }
-            val appPackageName = application.packageName
             if (isInAndroidDataDirectory) {
-                val appDataDirectory = androidDataDirectory.resolve(appPackageName)
-                return isInDirectory(appDataDirectory)
+                return isInDirectory(directories.appData)
             }
-            val androidObbDirectory = storageVolumeDirectory.resolve(ANDROID_OBB)
+            val androidObbDirectory = directories.androidObb
             val isInAndroidObbDirectory = if (isAttributeAccess && parentDirectory != null) {
                 parentDirectory.isInDirectory(androidObbDirectory)
             } else {
@@ -128,8 +127,7 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
                 if (isRequestInstallPackagesAllowed()) {
                     return true
                 }
-                val appObbDirectory = androidObbDirectory.resolve(appPackageName)
-                return isInDirectory(appObbDirectory)
+                return isInDirectory(directories.appObb)
             }
         }
         return true
@@ -156,10 +154,18 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
         private const val ANDROID_DATA = "Android/data"
         private const val ANDROID_OBB = "Android/obb"
 
-        @Volatile
-        private var storageVolumeDirectoriesCache: Pair<List<StorageVolume>, List<String>>? = null
+        private class StorageVolumeDirectories(val directory: String) {
+            val androidData = directory.resolve(ANDROID_DATA)
+            val appData = androidData.resolve(application.packageName)
+            val androidObb = directory.resolve(ANDROID_OBB)
+            val appObb = androidObb.resolve(application.packageName)
+        }
 
-        private val storageVolumeDirectories: List<String>
+        @Volatile
+        private var storageVolumeDirectoriesCache:
+            Pair<List<StorageVolume>, List<StorageVolumeDirectories>>? = null
+
+        private val storageVolumeDirectories: List<StorageVolumeDirectories>
             get() {
                 val storageVolumes = StorageVolumeListLiveData.valueCompat
                 storageVolumeDirectoriesCache?.let { (cachedStorageVolumes, directories) ->
@@ -171,7 +177,7 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
                     .filter {
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || it.isPrimaryCompat
                     }
-                    .map { it.pathFileCompat.path }
+                    .map { StorageVolumeDirectories(it.pathFileCompat.path) }
                     .also { storageVolumeDirectoriesCache = storageVolumes to it }
             }
 
